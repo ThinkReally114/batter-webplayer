@@ -2,7 +2,7 @@
 
 为 [网易云网页播放器](https://music.163.com/st/webplayer) 制作的 Tampermonkey 视觉增强脚本
 
-<img src="docs/demo-webplayer.png" alt="demo" style="width: 700px; height: 300px" />
+<img src="docs/demo-webplayer.png" alt="demo" style="width: 550px; height: 300px" />
 
 ## 如何使用？
 
