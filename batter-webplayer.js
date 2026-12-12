@@ -828,6 +828,7 @@
   let paintedWordLine = -1;
   let wordClock = null;
   let wordMedia = null;
+  let wordSeekPending = false;
   let lines = [];
   let currentIndex = -2;
   let browsedIndex = null;
@@ -1274,10 +1275,19 @@
     wordFrame = 0;
   };
   const wordTime = (now = performance.now()) => {
-    if (wordMedia?.isConnected && !wordMedia.seeking && Number.isFinite(wordMedia.currentTime)) return wordMedia.currentTime;
     if (!wordClock) return finite(snapshot?.current);
     const elapsed = wordClock.playing ? Math.min((now - wordClock.at) / 1000, 1.2) * wordClock.rate : 0;
-    return clamp(wordClock.time + Math.max(0, elapsed), 0, snapshot?.duration || Infinity);
+    let time = wordClock.time + Math.max(0, elapsed);
+    if (wordMedia?.isConnected && Number.isFinite(wordMedia.currentTime)) {
+      time = wordMedia.currentTime;
+      if (wordClock.media === wordMedia && (time < wordClock.mediaTime - .08
+        || (wordMedia.seeking && !wordClock.seeking))) wordClock.lastTime = time;
+      wordClock.media = wordMedia;
+      wordClock.mediaTime = time;
+      wordClock.seeking = wordMedia.seeking;
+    }
+    wordClock.lastTime = clamp(Math.max(wordClock.lastTime, time), 0, snapshot?.duration || Infinity);
+    return wordClock.lastTime;
   };
   const sampleWordClock = (reset = false) => {
     if (!snapshot?.wordTimed) return false;
@@ -1288,9 +1298,15 @@
     const raw = finite(native.timeInput?.isConnected ? native.timeInput.value : snapshot.current);
     const running = typeof playing.playingState === 'number' ? playing.playingState === 2 : snapshot.playing;
     const rate = clamp(finite(playing.playingSpeed, 1), .25, 4);
-    if (reset || !wordClock || raw !== wordClock.raw || running !== wordClock.playing || rate !== wordClock.rate) {
-      const time = !reset && running && wordClock && raw === wordClock.raw ? wordTime(now) : raw;
-      wordClock = { raw, time, at: now, playing: running, rate };
+    const changed = wordClock && raw !== wordClock.raw;
+    const seek = wordSeekPending || (changed && (raw < wordClock.raw - .05
+      || raw - wordClock.raw > Math.max(1.5, (now - wordClock.at) / 1000 * wordClock.rate + .5)));
+    if (reset || !wordClock || seek) {
+      wordClock = { raw, time: raw, lastTime: raw, at: now, playing: running, rate };
+      wordSeekPending = false;
+    } else if (changed || running !== wordClock.playing || rate !== wordClock.rate) {
+      const time = Math.max(wordTime(now), changed ? raw : 0);
+      Object.assign(wordClock, { raw, time, at: now, playing: running, rate });
     }
     return true;
   };
@@ -1449,6 +1465,7 @@
   };
   const stopLyricSampler = () => {
     stopWordAnimation();
+    wordSeekPending = false;
     wordClock = null;
     wordMedia = null;
     clearInterval(lyricSampler);
@@ -1881,7 +1898,7 @@
     const focus = shadow.activeElement;
     if (!native.setSlider('seek', clamp(value, 0, snapshot.duration))) {
       toast('进度控件未匹配，请还原网易云界面调整');
-    }
+    } else wordSeekPending = true;
     focus?.focus({ preventScroll: true });
     follow();
     setTimeout(update, 150);
