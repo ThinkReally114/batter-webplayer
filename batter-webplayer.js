@@ -138,7 +138,6 @@
     move(target, delay, stiffness, damping) {
       if ((this.pending?.target ?? this.target) === target) return;
       if (this.pending) delay = Math.min(delay, this.pending.delay);
-      else if (this.velocity !== 0 || this.position !== this.target) delay = 0;
       this.pending = { target, delay, stiffness, damping };
     }
 
@@ -1396,7 +1395,8 @@
     const interval = clamp((lines[target].time - finite(lines[target - 1]?.time, lines[target].time - .8)) * 1000, 100, 800);
     const dynamic = stagger && target > 0;
     const stiffness = dynamic ? 170 + 50 * ((800 - interval) / 700) ** .2 : 90;
-    const damping = dynamic ? Math.sqrt(stiffness) * 2.2 : 15;
+    const damping = dynamic ? 2 * Math.sqrt(stiffness * .9) * .68 : 15;
+    const maxDelay = Math.min(.24, interval / 1000 * .45);
     let delay = 0;
     let increment = .05;
     for (let i = 0; i < lyricNodes.length; i++) {
@@ -1404,7 +1404,7 @@
       const element = lyricNodes[i];
       const spring = lyricSprings[i] ||= new LyricSpring(shift);
       if (immediate) spring.snap(shift);
-      else spring.move(shift, stagger ? Math.min(delay, .24) : 0, stiffness, damping);
+      else spring.move(shift, stagger ? Math.min(delay, maxDelay) : 0, stiffness, damping);
       paintLyric(i);
       if (metrics[i].top + shift + metrics[i].height > 0) {
         delay += increment;
